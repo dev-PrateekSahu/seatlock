@@ -35,28 +35,37 @@ app.post("/seats/:seatCode/book", async(req, res) => {
   if (!userName) {
     return res.status(400).json({ error: "userName is required" });
   }
+  
+  const client = await pool.connect();
 
-  // TODO:
-  const findResult = await pool.query(
-    "SELECT * FROM seats WHERE seat_code = $1",[seatCode]
-  );
-  const mySeat = findResult.rows[0];
-  // const mySeat = findSeat(seatCode);
-  if(!mySeat){
-    return res.status(404).json({error:"Seat not found"});
-  }else if (mySeat.status==='BOOKED'){
-    return res.status(409).json({error:"Seat is already booked"});  
-  } else{
-    const updateStatus = await pool.query(
-      "UPDATE seats SET status = $1, booked_by= $2 WHERE seat_code = $3 RETURNING *",['BOOKED',userName,seatCode]
-    );
-    return res.status(200).json({ message: "Seat booked", seat: updateStatus.rows[0] });
+  // TODO
+  try{
+    await client.query("BEGIN");
+    const findResult = await client.query('SELECT * FROM seats WHERE seat_code = $1 FOR UPDATE',[seatCode]);
+    const mySeat = findResult.rows[0];
+
+    if(!mySeat){
+      await client.query("ROLLBACK");
+      return res.status(404).json({error:"Seat doesn't exist"});
+    }else{
+      if(mySeat.status==='BOOKED'){
+        await client.query("ROLLBACK");
+        return res.status(409).json({error:"Seat already booked"});
+      }else{
+        const updateResult = await client.query("UPDATE seats SET status = $1, booked_by = $2 WHERE seat_code = $3 RETURNING *",["BOOKED",userName,seatCode]);
+        await client.query("COMMIT");  
+        return res.status(200).json({error:"Seat booked",seat:updateResult.rows[0]});
+      }
+    }
+
+  }catch(err){
+    await client.query("ROLLBACK");
+    console.error(err);
+    return res.status(500).json({ error: "Something went wrong" });
+  } finally {
+    client.release();
   }
 
-  // 1. Call findSeat(seatCode). If null, return status 404 with { error: "Seat not found" }
-  // 2. If seat.status === "BOOKED", return status 409 with { error: "Seat already booked" }
-  // 3. Otherwise set seat.status = "BOOKED" and seat.bookedBy = userName,
-  //    then return status 200 with { message: "Seat booked", seat }
 });
 
 app.listen(3000, () => {
