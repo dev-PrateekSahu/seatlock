@@ -4,8 +4,8 @@ services:
     container_name: seatlock-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: seatlock
-      POSTGRES_PASSWORD: seatlock_dev_password
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: seatlock
     ports:
       - "5432:5432"

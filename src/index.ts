@@ -1,1 +1,0 @@
-console.log("SeatLock setup works! Node:", process.version);
