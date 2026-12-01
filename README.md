@@ -151,7 +151,7 @@ seatlock/
 
 ### 1. Clone and install dependencies
 ```bash
-git clone [https://github.com/dev-${DB_USER}Sahu/seatlock.git](https://github.com/dev-${DB_USER}Sahu/seatlock.git)
+git clone https://github.com/dev-${DB_USER}Sahu/seatlock.git
 cd seatlock
 npm install
 ```
