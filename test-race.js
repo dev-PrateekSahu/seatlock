@@ -1,4 +1,4 @@
-const BASE_URL = "http://localhost:3000";
+const BASE_URL = process.env.BASE_URL || "http://localhost:3000";
 const EVENT_ID = 1;
 const SEAT_CODE = "A5";
 const USER_COUNT = 5;

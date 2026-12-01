@@ -2,9 +2,13 @@
   "name": "seatlock",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "src/index.js",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
+    "start": "node src/index.js",
     "dev": "node --env-file=.env --watch src/index.js",
     "test": "vitest run"
   },

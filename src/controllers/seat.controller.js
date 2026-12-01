@@ -1,48 +1,55 @@
 import pool from "../config/db.js";
 import redisClient from "../config/redis.js";
 
-
-function parseEventId(rawId){
+function parseEventId(rawId) {
     const eventId = Number(rawId);
-    if(!Number.isInteger(eventId) || eventId<=0){
+    if (!Number.isInteger(eventId) || eventId <= 0) {
         return null;
     }
     return eventId;
 }
 
-
-
 export async function getSeats(req, res) {
     const eventId = parseEventId(req.params.eventId);
-    if(!eventId){
+    if (!eventId) {
         return res.status(400).json({ error: "Invalid eventId" });
     }
 
-    try{
+    try {
         const eventCheck = await pool.query(
-            'SELECT id FROM events WHERE id = $1', [eventId]
+            "SELECT id FROM events WHERE id = $1",
+            [eventId]
         );
-        if(eventCheck.rows.length===0){
+        if (eventCheck.rows.length === 0) {
             return res.status(404).json({ error: "Event not found" });
         }
+
         const result = await pool.query(
-            'SELECT id, event_id, seat_code, status FROM seats WHERE event_id = $1 ORDER BY id',[eventId]
+            "SELECT id, event_id, seat_code, status FROM seats WHERE event_id = $1 ORDER BY id",
+            [eventId]
         );
         const seats = result.rows;
 
-        for(const seat of seats){
-            if(seat.status==='AVAILABLE'){
-                const heldBy = await redisClient.get(`lock:event:${eventId}:seat:${seat.seat_code}`);
-                if(heldBy){
+        const availableSeats = seats.filter((seat) => seat.status === "AVAILABLE");
+        if (availableSeats.length > 0) {
+            const keys = availableSeats.map(
+                (seat) => `lock:event:${eventId}:seat:${seat.seat_code}`
+            );
+            const lockValues = await redisClient.mGet(keys);
+
+            availableSeats.forEach((seat, index) => {
+                const heldBy = lockValues[index];
+                if (heldBy) {
                     seat.status = "HELD";
                     seat.heldByUserId = Number(heldBy);
                 }
-            }
+            });
         }
+
         return res.status(200).json({ seats });
-    }catch(err){
+    } catch (err) {
         console.error(err);
-        return res.status(500).json({error:"Something went wrong"});
+        return res.status(500).json({ error: "Something went wrong" });
     }
 }
 
@@ -51,21 +58,22 @@ export async function holdSeat(req, res) {
     if (!eventId) {
         return res.status(400).json({ error: "Invalid eventId" });
     }
-    
+
     const seatCode = req.params.seatCode;
     const userId = String(req.user.userId);
 
-    try{
+    try {
         const findResult = await pool.query(
-            'SELECT id, event_id, seat_code, status FROM seats WHERE event_id = $1 AND seat_code = $2',[eventId,seatCode]
+            "SELECT id, event_id, seat_code, status FROM seats WHERE event_id = $1 AND seat_code = $2",
+            [eventId, seatCode]
         );
 
         const mySeat = findResult.rows[0];
-        if(!mySeat){
-            return res.status(404).json({error:"Seat doesn't exist for this event"});
+        if (!mySeat) {
+            return res.status(404).json({ error: "Seat doesn't exist for this event" });
         }
-        if(mySeat.status==="BOOKED"){
-            return res.status(409).json({error:"Seat is already booked for this event"});
+        if (mySeat.status === "BOOKED") {
+            return res.status(409).json({ error: "Seat is already booked for this event" });
         }
 
         const lockKey = `lock:event:${eventId}:seat:${seatCode}`;
@@ -84,15 +92,11 @@ export async function holdSeat(req, res) {
             seatCode,
             heldByUserId: req.user.userId,
         });
-
-
-    }catch(err){
+    } catch (err) {
         console.error(err);
-        return res.status(500).json({error:"Something went wrong"});
+        return res.status(500).json({ error: "Something went wrong" });
     }
 }
-
-
 
 export async function releaseHold(req, res) {
     const eventId = parseEventId(req.params.eventId);
@@ -128,10 +132,9 @@ export async function releaseHold(req, res) {
     }
 }
 
-
 export async function confirmSeat(req, res) {
     const eventId = parseEventId(req.params.eventId);
-    if(!eventId){
+    if (!eventId) {
         return res.status(400).json({ error: "Invalid eventId" });
     }
 
@@ -154,18 +157,18 @@ export async function confirmSeat(req, res) {
         return res.status(500).json({ error: "Something went wrong" });
     }
 
-
     const client = await pool.connect();
 
-    try{
+    try {
         await client.query("BEGIN");
         const findResult = await client.query(
-            'SELECT id,seat_code,status,event_id FROM seats WHERE seat_code = $1 AND event_id = $2 FOR UPDATE',[seatCode,eventId]
+            "SELECT id,seat_code,status,event_id FROM seats WHERE seat_code = $1 AND event_id = $2 FOR UPDATE",
+            [seatCode, eventId]
         );
         const mySeat = findResult.rows[0];
-        if(!mySeat){
-            await client.query('ROLLBACK');
-            return res.status(404).json({error:"Seat doesn't exist for this event"});
+        if (!mySeat) {
+            await client.query("ROLLBACK");
+            return res.status(404).json({ error: "Seat doesn't exist for this event" });
         }
 
         if (mySeat.status === "BOOKED") {
@@ -182,7 +185,7 @@ export async function confirmSeat(req, res) {
             "INSERT INTO bookings (user_id, seat_id, status) VALUES ($1, $2, 'CONFIRMED') RETURNING id, user_id, seat_id, status, created_at",
             [userId, mySeat.id]
         );
-        
+
         await client.query("COMMIT");
 
         try {
@@ -196,16 +199,14 @@ export async function confirmSeat(req, res) {
             booking: bookingResult.rows[0],
             seat: updateResult.rows[0],
         });
-
-    }catch(err){
+    } catch (err) {
         await client.query("ROLLBACK");
         if (err.code === "23505") {
             return res.status(409).json({ error: "Seat already booked" });
         }
         console.error(err);
-        return res.status(500).json({error: "Something went wrong"});
-    }finally{
+        return res.status(500).json({ error: "Something went wrong" });
+    } finally {
         client.release();
     }
-
 }
