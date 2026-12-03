@@ -17,12 +17,14 @@ export async function getSeats(req, res) {
 
     try {
         const eventCheck = await pool.query(
-            "SELECT id FROM events WHERE id = $1",
+            "SELECT id,status FROM events WHERE id = $1",
             [eventId]
         );
         if (eventCheck.rows.length === 0) {
             return res.status(404).json({ error: "Event not found" });
         }
+
+        const eventStatus = eventCheck.rows[0].status;
 
         const result = await pool.query(
             "SELECT id, event_id, seat_code, status FROM seats WHERE event_id = $1 ORDER BY id",
@@ -31,7 +33,7 @@ export async function getSeats(req, res) {
         const seats = result.rows;
 
         const availableSeats = seats.filter((seat) => seat.status === "AVAILABLE");
-        if (availableSeats.length > 0) {
+        if (eventStatus==="ACTIVE" && availableSeats.length > 0) {
             const keys = availableSeats.map(
                 (seat) => `lock:event:${eventId}:seat:${seat.seat_code}`
             );
@@ -46,7 +48,7 @@ export async function getSeats(req, res) {
             });
         }
 
-        return res.status(200).json({ seats });
+        return res.status(200).json({ eventStatus,seats });
     } catch (err) {
         console.error(err);
         return res.status(500).json({ error: "Something went wrong" });
@@ -64,13 +66,23 @@ export async function holdSeat(req, res) {
 
     try {
         const findResult = await pool.query(
-            "SELECT id, event_id, seat_code, status FROM seats WHERE event_id = $1 AND seat_code = $2",
+            `SELECT s.id, s.event_id, s.seat_code, s.status,
+                    e.status AS event_status, e.event_date
+             FROM seats s
+             JOIN events e ON s.event_id = e.id
+             WHERE s.event_id = $1 AND s.seat_code = $2`,
             [eventId, seatCode]
         );
 
         const mySeat = findResult.rows[0];
         if (!mySeat) {
             return res.status(404).json({ error: "Seat doesn't exist for this event" });
+        }
+        if (mySeat.event_status === "CANCELLED") {
+            return res.status(409).json({ error: "Event has been cancelled" });
+        }
+        if (new Date(mySeat.event_date) <= new Date()) {
+            return res.status(409).json({ error: "Cannot hold seats for a past event" });
         }
         if (mySeat.status === "BOOKED") {
             return res.status(409).json({ error: "Seat is already booked for this event" });
@@ -157,10 +169,30 @@ export async function confirmSeat(req, res) {
         return res.status(500).json({ error: "Something went wrong" });
     }
 
-    const client = await pool.connect();
+    let client;
 
     try {
+        client = await pool.connect();
         await client.query("BEGIN");
+
+        const eventResult = await client.query(
+            "SELECT id, status, event_date FROM events WHERE id = $1 FOR SHARE",
+            [eventId]
+        );
+        const myEvent = eventResult.rows[0];
+        if (!myEvent) {
+            await client.query("ROLLBACK");
+            return res.status(404).json({ error: "Event not found" });
+        }
+        if (myEvent.status === "CANCELLED") {
+            await client.query("ROLLBACK");
+            return res.status(409).json({ error: "Event has been cancelled" });
+        }
+        if (new Date(myEvent.event_date) <= new Date()) {
+            await client.query("ROLLBACK");
+            return res.status(409).json({ error: "Cannot book seats for a past event" });
+        }
+
         const findResult = await client.query(
             "SELECT id,seat_code,status,event_id FROM seats WHERE seat_code = $1 AND event_id = $2 FOR UPDATE",
             [seatCode, eventId]
@@ -200,13 +232,120 @@ export async function confirmSeat(req, res) {
             seat: updateResult.rows[0],
         });
     } catch (err) {
-        await client.query("ROLLBACK");
+        if (client) {
+            await client.query("ROLLBACK").catch(() => {});
+        }
         if (err.code === "23505") {
             return res.status(409).json({ error: "Seat already booked" });
         }
         console.error(err);
         return res.status(500).json({ error: "Something went wrong" });
     } finally {
-        client.release();
+        if (client) {
+            client.release();
+        }
+    }
+}
+
+
+
+export async function generateSeats(req, res) {
+    const eventId = parseEventId(req.params.eventId);
+    if (!eventId) {
+        return res.status(400).json({ error: "Invalid eventId" });
+    }
+
+    const rows = req.body?.rows;
+    const seatsPerRow = req.body?.seatsPerRow;
+
+    if (!Number.isInteger(rows) || rows < 1 || rows > 26) {
+        return res.status(400).json({ error: "rows must be an integer between 1 and 26" });
+    }
+    if (!Number.isInteger(seatsPerRow) || seatsPerRow < 1 || seatsPerRow > 50) {
+        return res.status(400).json({ error: "seatsPerRow must be an integer between 1 and 50" });
+    }
+    if (rows * seatsPerRow > 500) {
+        return res.status(400).json({ error: "Cannot generate more than 500 seats per event" });
+    }
+
+    const seatCodes = [];
+    for (let r = 0; r < rows; r++) {
+        const rowLetter = String.fromCharCode(65 + r); // 65 = 'A'
+        for (let s = 1; s <= seatsPerRow; s++) {
+            seatCodes.push(`${rowLetter}${s}`);
+        }
+    }
+
+    let client;
+
+    try {
+        client = await pool.connect();
+        await client.query("BEGIN");
+
+        const eventResult = await client.query(
+            `SELECT id, created_by, status, event_date
+             FROM events
+             WHERE id = $1
+             FOR UPDATE`,
+            [eventId]
+        );
+
+        if (eventResult.rows.length === 0) {
+            await client.query("ROLLBACK");
+            return res.status(404).json({ error: "Event not found" });
+        }
+
+        const myEvent = eventResult.rows[0];
+
+        if (myEvent.created_by !== req.user.userId && req.user.role !== "ADMIN") {
+            await client.query("ROLLBACK");
+            return res.status(403).json({ error: "You are not allowed to generate seats for this event" });
+        }
+
+        if (myEvent.status === "CANCELLED") {
+            await client.query("ROLLBACK");
+            return res.status(409).json({ error: "Cannot generate seats for a cancelled event" });
+        }
+        if (new Date(myEvent.event_date) <= new Date()) {
+            await client.query("ROLLBACK");
+            return res.status(409).json({ error: "Cannot generate seats for a past event" });
+        }
+
+        const existingSeat = await client.query(
+            "SELECT 1 FROM seats WHERE event_id = $1 LIMIT 1",
+            [eventId]
+        );
+        if (existingSeat.rows.length > 0) {
+            await client.query("ROLLBACK");
+            return res.status(409).json({ error: "Seats have already been generated for this event" });
+        }
+
+        const insertResult = await client.query(
+            `INSERT INTO seats (event_id, seat_code, status)
+             SELECT $1, unnest($2::text[]), 'AVAILABLE'
+             RETURNING id, event_id, seat_code, status`,
+            [eventId, seatCodes]
+        );
+
+        await client.query("COMMIT");
+
+        return res.status(201).json({
+            message: "Seats generated",
+            count: insertResult.rowCount,
+            seats: insertResult.rows,
+        });
+    } catch (err) {
+        if (client) {
+            await client.query("ROLLBACK").catch(() => {});
+        }
+        if (err.code === "23505") {
+            return res.status(409).json({ error: "Seats have already been generated for this event" });
+        }
+        console.error(err);
+        return res.status(500).json({ error: "Something went wrong" });
+    } finally {
+        if (client) {
+            client.release();
+        }
     }
 }

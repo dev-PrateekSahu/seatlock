@@ -5,6 +5,8 @@ import authRoutes from "./routes/auth.routes.js";
 import seatRoutes from "./routes/seat.routes.js";
 import bookingRoutes from "./routes/booking.routes.js";
 import eventRoutes from "./routes/event.routes.js";
+import userRoutes from "./routes/user.routes.js";
+import organizerRequestRoutes from './routes/organizerRequest.routes.js';
 
 if (!process.env.JWT_SECRET) {
     throw new Error("Missing required JWT_SECRET environment variable");
@@ -31,10 +33,12 @@ app.get("/health", async (req, res) => {
     }
 });
 
-app.use("/", authRoutes);
+app.use("/auth", authRoutes);
 app.use("/events", eventRoutes);
 app.use("/events/:eventId/seats", seatRoutes);
 app.use("/bookings", bookingRoutes);
+app.use('/users',userRoutes);
+app.use('/organizer-requests',organizerRequestRoutes);
 
 app.use((req, res) => {
     return res.status(404).json({ error: "Route not found" });

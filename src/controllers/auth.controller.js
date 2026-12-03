@@ -19,7 +19,7 @@ export async function register(req, res) {
         const password_hash = await bcrypt.hash(password, 10);
 
         const result = await pool.query(
-            "INSERT INTO users (email, name, password_hash) VALUES ($1, $2, $3) RETURNING id, email, name, created_at",
+            "INSERT INTO users (email, name, password_hash) VALUES ($1, $2, $3) RETURNING id, email, name, role, created_at",
             [email, name, password_hash]
         );
 
@@ -58,7 +58,7 @@ export async function login(req, res) {
         }
 
         const token = jwt.sign(
-            { userId: user.id, name: user.name, email: user.email },
+            { userId: user.id, name: user.name, email: user.email, role: user.role },
             process.env.JWT_SECRET,
             { expiresIn: "1h" }
         );
@@ -66,7 +66,7 @@ export async function login(req, res) {
         return res.status(200).json({
             message: "Login successful",
             token,
-            user: { id: user.id, name: user.name, email: user.email },
+            user: { id: user.id, name: user.name, email: user.email, role: user.role },
         });
     } catch (err) {
         console.error(err);

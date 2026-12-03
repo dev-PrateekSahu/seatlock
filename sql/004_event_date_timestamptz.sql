@@ -1,0 +1,3 @@
+ALTER TABLE events
+ALTER COLUMN event_date TYPE TIMESTAMPTZ
+USING event_date AT TIME ZONE 'UTC';

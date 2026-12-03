@@ -23,7 +23,8 @@ export async function getMyBookings(req, res) {
                 e.id AS event_id,
                 e.title AS event_title,
                 e.venue,
-                e.event_date
+                e.event_date,
+                e.status AS event_status
              FROM bookings b
              JOIN seats s ON b.seat_id = s.id
              JOIN events e ON s.event_id = e.id
@@ -48,12 +49,18 @@ export async function cancelBookings(req,res){
     }
 
     const userId = req.user.userId;
-    const client = await pool.connect();
-
+    let client;
     try{
+        client = await pool.connect();
         await client.query("BEGIN");
         const findResult = await client.query(
-            'SELECT id,user_id,seat_id,status FROM bookings WHERE id = $1 FOR UPDATE',[bookingId]
+            `SELECT b.id, b.user_id, b.seat_id, b.status, e.event_date
+             FROM bookings b
+             JOIN seats s ON b.seat_id = s.id
+             JOIN events e ON s.event_id = e.id
+             WHERE b.id = $1
+             FOR UPDATE OF b`,
+            [bookingId]
         );
 
         const myBooking = findResult.rows[0];
@@ -73,6 +80,11 @@ export async function cancelBookings(req,res){
             return res.status(409).json({error:"Booking is already cancelled"});
         }
 
+        if (new Date(myBooking.event_date) <= new Date()) {
+            await client.query("ROLLBACK");
+            return res.status(409).json({ error: "Cannot cancel a booking for a past event" });
+        }
+
         const updateBooking = await client.query(
             'UPDATE bookings SET status = $1 WHERE id = $2 RETURNING id,user_id,seat_id,status',['CANCELLED',bookingId]
         );
@@ -86,9 +98,13 @@ export async function cancelBookings(req,res){
         return res.status(200).json({message: "Booking cancelled", booking: updateBooking.rows[0], seat: updateSeat.rows[0]});
     }catch(err){
         console.error(err);
-        await client.query("ROLLBACK");
+        if (client) {
+            await client.query("ROLLBACK").catch(() => {});
+        }
         return res.status(500).json({error:"Something went wrong"});
     }finally{
-        client.release();
+        if(client){
+            client.release();
+        }
     }
 }
