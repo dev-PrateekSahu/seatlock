@@ -3,9 +3,18 @@ import jwt from "jsonwebtoken";
 import pool from "../config/db.js";
 
 export async function register(req, res) {
-    const name = req.body?.name;
-    const email = req.body?.email?.trim().toLowerCase();
-    const password = req.body?.password;
+    const { name: rawName, email: rawEmail, password } = req.body ?? {};
+
+    if (
+        typeof rawName !== "string" ||
+        typeof rawEmail !== "string" ||
+        typeof password !== "string"
+    ) {
+        return res.status(400).json({ error: "name, email, and password must be strings" });
+    }
+
+    const name = rawName.trim();
+    const email = rawEmail.trim().toLowerCase();
 
     if (!name || !email || !password) {
         return res.status(400).json({ error: "name, email, and password are required" });
@@ -34,8 +43,13 @@ export async function register(req, res) {
 }
 
 export async function login(req, res) {
-    const email = req.body?.email?.trim().toLowerCase();
-    const password = req.body?.password;
+    const { email: rawEmail, password } = req.body ?? {};
+
+    if (typeof rawEmail !== "string" || typeof password !== "string") {
+        return res.status(400).json({ error: "email and password must be strings" });
+    }
+
+    const email = rawEmail.trim().toLowerCase();
 
     if (!email || !password) {
         return res.status(400).json({ error: "email and password are required" });

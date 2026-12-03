@@ -9,6 +9,11 @@ function parseEventId(rawId) {
     return eventId;
 }
 
+function parseSeatCode(rawCode) {
+    const seatCode = rawCode?.trim().toUpperCase();
+    return seatCode || null;
+}
+
 export async function getSeats(req, res) {
     const eventId = parseEventId(req.params.eventId);
     if (!eventId) {
@@ -33,7 +38,7 @@ export async function getSeats(req, res) {
         const seats = result.rows;
 
         const availableSeats = seats.filter((seat) => seat.status === "AVAILABLE");
-        if (eventStatus==="ACTIVE" && availableSeats.length > 0) {
+        if (eventStatus === "ACTIVE" && availableSeats.length > 0) {
             const keys = availableSeats.map(
                 (seat) => `lock:event:${eventId}:seat:${seat.seat_code}`
             );
@@ -48,7 +53,7 @@ export async function getSeats(req, res) {
             });
         }
 
-        return res.status(200).json({ eventStatus,seats });
+        return res.status(200).json({ eventStatus, seats });
     } catch (err) {
         console.error(err);
         return res.status(500).json({ error: "Something went wrong" });
@@ -61,7 +66,11 @@ export async function holdSeat(req, res) {
         return res.status(400).json({ error: "Invalid eventId" });
     }
 
-    const seatCode = req.params.seatCode;
+    const seatCode = parseSeatCode(req.params.seatCode);
+    if (!seatCode) {
+        return res.status(400).json({ error: "Invalid seatCode" });
+    }
+
     const userId = String(req.user.userId);
 
     try {
@@ -116,7 +125,11 @@ export async function releaseHold(req, res) {
         return res.status(400).json({ error: "Invalid eventId" });
     }
 
-    const seatCode = req.params.seatCode;
+    const seatCode = parseSeatCode(req.params.seatCode);
+    if (!seatCode) {
+        return res.status(400).json({ error: "Invalid seatCode" });
+    }
+
     const userId = String(req.user.userId);
     const lockKey = `lock:event:${eventId}:seat:${seatCode}`;
 
@@ -150,7 +163,11 @@ export async function confirmSeat(req, res) {
         return res.status(400).json({ error: "Invalid eventId" });
     }
 
-    const seatCode = req.params.seatCode;
+    const seatCode = parseSeatCode(req.params.seatCode);
+    if (!seatCode) {
+        return res.status(400).json({ error: "Invalid seatCode" });
+    }
+
     const userId = req.user.userId;
     const lockKey = `lock:event:${eventId}:seat:${seatCode}`;
 
@@ -246,8 +263,6 @@ export async function confirmSeat(req, res) {
         }
     }
 }
-
-
 
 export async function generateSeats(req, res) {
     const eventId = parseEventId(req.params.eventId);

@@ -5,7 +5,12 @@ export async function getEvents(req, res) {
     let statusFilter = null;
 
     if (rawStatus !== undefined) {
-        statusFilter = String(rawStatus).toUpperCase();
+        if (typeof rawStatus !== "string") {
+            return res
+                .status(400)
+                .json({ error: "Invalid status filter. Use ACTIVE or CANCELLED" });
+        }
+        statusFilter = rawStatus.trim().toUpperCase();
         if (statusFilter !== "ACTIVE" && statusFilter !== "CANCELLED") {
             return res
                 .status(400)
@@ -30,51 +35,56 @@ export async function getEvents(req, res) {
     }
 }
 
-
 export async function createEvent(req, res) {
-    const title = req.body?.title?.trim();
-    const venue = req.body?.venue?.trim();
-    const event_date = req.body?.event_date;
+    const { title: rawTitle, venue: rawVenue, event_date } = req.body ?? {};
 
-    if(!title || !venue || !event_date){
-        return res.status(400).json({error:"Require title, venue and event date"});
+    if (
+        typeof rawTitle !== "string" ||
+        typeof rawVenue !== "string" ||
+        typeof event_date !== "string"
+    ) {
+        return res.status(400).json({ error: "title, venue, and event_date must be strings" });
     }
-    
+
+    const title = rawTitle.trim();
+    const venue = rawVenue.trim();
+
+    if (!title || !venue || !event_date.trim()) {
+        return res.status(400).json({ error: "Require title, venue and event date" });
+    }
+
     const parsedDate = new Date(event_date);
-    if(Number.isNaN(parsedDate.getTime())){
-        return res.status(400).json({error:"Invalid event_date"});
+    if (Number.isNaN(parsedDate.getTime())) {
+        return res.status(400).json({ error: "Invalid event_date" });
     }
-    if(parsedDate<=new Date()){
-        return res.status(400).json({error:"event_date must be in the future"});
+    if (parsedDate <= new Date()) {
+        return res.status(400).json({ error: "event_date must be in the future" });
     }
-    try{
 
+    try {
         const insertEvent = await pool.query(
             `INSERT INTO events (title, venue, event_date, created_by) VALUES ($1,$2,$3,$4) RETURNING id, title, venue, event_date, created_by, created_at, status`,
-            [title,venue,parsedDate.toISOString(),req.user.userId]
-        )
-        return res.status(201).json({message:"Event created",event:insertEvent.rows[0]});
-    }catch(err){
+            [title, venue, parsedDate.toISOString(), req.user.userId]
+        );
+        return res.status(201).json({ message: "Event created", event: insertEvent.rows[0] });
+    } catch (err) {
         console.error(err);
-        return res.status(500).json({error:"Something went wrong"});
+        return res.status(500).json({ error: "Something went wrong" });
     }
 }
 
-
-
-
 export async function updateEvent(req, res) {
     const eventId = Number(req.params.id);
-    if(!Number.isInteger(eventId) || eventId<=0){
-        return res.status(400).json({error:"Event doesn't exist"});
+    if (!Number.isInteger(eventId) || eventId <= 0) {
+        return res.status(400).json({ error: "Event doesn't exist" });
     }
 
     const rawTitle = req.body?.title;
     const rawVenue = req.body?.venue;
     const rawDate = req.body?.event_date;
 
-    if(!rawTitle && !rawVenue && !rawDate){
-        return res.status(400).json({error:"Require atleast title, venue and event date"});
+    if (rawTitle === undefined && rawVenue === undefined && rawDate === undefined) {
+        return res.status(400).json({ error: "Require atleast title, venue and event date" });
     }
 
     let title;
@@ -95,6 +105,9 @@ export async function updateEvent(req, res) {
 
     let parsedDateIso;
     if (rawDate !== undefined) {
+        if (typeof rawDate !== "string" || !rawDate.trim()) {
+            return res.status(400).json({ error: "Invalid event_date" });
+        }
         const parsedDate = new Date(rawDate);
         if (Number.isNaN(parsedDate.getTime())) {
             return res.status(400).json({ error: "Invalid event_date" });
@@ -105,37 +118,38 @@ export async function updateEvent(req, res) {
         parsedDateIso = parsedDate.toISOString();
     }
 
-    try{
+    try {
         const findEvent = await pool.query(
-            `SELECT id, title, venue, event_date, created_by, status FROM events WHERE id = $1`,[eventId]
+            `SELECT id, title, venue, event_date, created_by, status FROM events WHERE id = $1`,
+            [eventId]
         );
-        if(findEvent.rows.length===0){
-            return res.status(404).json({error:"No event exist"});
+        if (findEvent.rows.length === 0) {
+            return res.status(404).json({ error: "No event exist" });
         }
         const myEvent = findEvent.rows[0];
-        if(myEvent.created_by!==req.user.userId && req.user.role!=="ADMIN"){
-            return res.status(403).json({error:"You are not allowed to change this event"});
+        if (myEvent.created_by !== req.user.userId && req.user.role !== "ADMIN") {
+            return res.status(403).json({ error: "You are not allowed to change this event" });
         }
         if (myEvent.status === "CANCELLED") {
             return res.status(409).json({ error: "Cannot update a cancelled event" });
         }
-        let nextTitle = myEvent.title, nextVenue = myEvent.venue ,nextDate = myEvent.event_date;
-        if(title) nextTitle = title;
-        if(venue) nextVenue = venue;
-        if(parsedDateIso) nextDate = parsedDateIso;
-        
+        let nextTitle = myEvent.title,
+            nextVenue = myEvent.venue,
+            nextDate = myEvent.event_date;
+        if (title) nextTitle = title;
+        if (venue) nextVenue = venue;
+        if (parsedDateIso) nextDate = parsedDateIso;
+
         const updateEvent = await pool.query(
             `UPDATE events SET title = $1, venue = $2, event_date = $3 WHERE id = $4 RETURNING id, title, venue, event_date, created_by, created_at,status`,
-            [nextTitle,nextVenue,nextDate,eventId]
+            [nextTitle, nextVenue, nextDate, eventId]
         );
-        return res.status(200).json({message: "Event updated", event: updateEvent.rows[0]});
-    }catch(err){
+        return res.status(200).json({ message: "Event updated", event: updateEvent.rows[0] });
+    } catch (err) {
         console.error(err);
-        res.status(500).json({error:"Something went wrong"});
+        return res.status(500).json({ error: "Something went wrong" });
     }
 }
-
-
 
 export async function cancelEvent(req, res) {
     const eventId = Number(req.params.id);
