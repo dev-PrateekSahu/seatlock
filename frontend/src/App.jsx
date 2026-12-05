@@ -1,6 +1,8 @@
 import { Routes, Route, Link } from "react-router";
 import EventsPage from "./pages/EventsPage";
 import EventSeatsPage from "./pages/EventSeatsPage";
+import LoginPage from "./pages/LoginPage";
+import RegisterPage from "./pages/RegisterPage";
 
 function BookingsPage() {
     return <h2 className="text-xl font-semibold">My Bookings Page</h2>;
@@ -8,14 +10,6 @@ function BookingsPage() {
 
 function OrganizerPage() {
     return <h2 className="text-xl font-semibold">Organizer / Admin Portal</h2>;
-}
-
-function LoginPage() {
-    return <h2 className="text-xl font-semibold">Login Page</h2>;
-}
-
-function RegisterPage() {
-    return <h2 className="text-xl font-semibold">Register Page</h2>;
 }
 
 function NotFoundPage() {
