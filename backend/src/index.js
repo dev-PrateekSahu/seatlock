@@ -18,7 +18,10 @@ app.set("trust proxy", 1);
 
 let allowedOrigins = ["http://localhost:5173"];
 if (process.env.CORS_ORIGIN) {
-    allowedOrigins = process.env.CORS_ORIGIN.split(",").map((origin) => origin.trim());
+    allowedOrigins = process.env.CORS_ORIGIN
+        .split(",")
+        .map((origin) => origin.trim().replace(/\/+$/, ""))
+        .filter(Boolean);
 }
 
 app.use(
