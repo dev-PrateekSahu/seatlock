@@ -1,7 +1,7 @@
 import api from "../api/client";
 import { useState } from "react";
 
-function LoginPage() {
+function LoginPage({onLogin}) {
     const [email,setEmail] = useState('');
     const [password,setPassword] = useState('');
     const [loading,setLoading] = useState(false);
@@ -21,6 +21,10 @@ function LoginPage() {
             });
 
             localStorage.setItem("token",response.data.token);
+            localStorage.setItem('user',JSON.stringify(response.data.user));
+            if(onLogin){
+                onLogin();
+            }
             setMessage(`Welcome back, ${response.data.user.name}!`);
             setEmail('');
             setPassword('');
