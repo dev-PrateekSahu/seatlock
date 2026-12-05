@@ -1,4 +1,5 @@
 import express from "express";
+import cors from "cors";
 import pool from "./config/db.js";
 import redisClient from "./config/redis.js";
 import authRoutes from "./routes/auth.routes.js";
@@ -14,6 +15,26 @@ if (!process.env.JWT_SECRET) {
 
 const app = express();
 app.set("trust proxy", 1);
+
+let allowedOrigins = ["http://localhost:5173"];
+if (process.env.CORS_ORIGIN) {
+    allowedOrigins = process.env.CORS_ORIGIN.split(",").map((origin) => origin.trim());
+}
+
+app.use(
+    cors({
+        origin: (origin, callback) => {
+            if (!origin || allowedOrigins.includes(origin)) {
+                callback(null, true);
+            } else {
+                callback(null, false);
+            }
+        },
+        methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allowedHeaders: ["Content-Type", "Authorization"],
+    })
+);
+
 app.use(express.json());
 
 app.get("/", (req, res) => {
