@@ -22,6 +22,8 @@ function LoginPage() {
 
             localStorage.setItem("token",response.data.token);
             setMessage(`Welcome back, ${response.data.user.name}!`);
+            setEmail('');
+            setPassword('');
         }catch(err){
             if(err.response && err.response.data && err.response.data.error){
                 setError(err.response.data.error);

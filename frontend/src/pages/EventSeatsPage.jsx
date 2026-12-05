@@ -11,24 +11,107 @@ function EventSeatsPage() {
     const [eventStatus, setEventStatus] = useState("");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [actionMessage, setActionMessage] = useState("");
+    const [actionError, setActionError] = useState("");
+    const [busySeat, setBusySeat] = useState("");
+    const [heldSeat, setHeldSeat] = useState("");
+
+
     
-    useEffect(()=>{
-        async function fetchSeats(){
+    async function fetchSeats(showLoading = true){
+        if(showLoading) {
             setLoading(true);
-            setError("");
-            try{
-                const response = await api.get(`/events/${eventId}/seats`);
-                setSeats(response.data.seats);
-                setEventStatus(response.data.eventStatus);
-            }catch(err){
-                setError(err.message||"Could not load seats");
-            }finally{
+        }
+        setError("");
+        try{
+            const response = await api.get(`/events/${eventId}/seats`);
+            setSeats(response.data.seats);
+            setEventStatus(response.data.eventStatus);
+        }catch(err){
+            setError(err.message||"Could not load seats");
+        }finally{
+            if(showLoading){
                 setLoading(false);
             }
         }
+    }
 
+    useEffect(()=>{
         fetchSeats();
+
+        const timer = setInterval(() => {
+            fetchSeats(false);
+        }, 5000);
+
+        return () => {
+            clearInterval(timer);
+        };
     },[eventId]);
+
+
+    async function handleHoldSeat(seatCode){
+        setBusySeat(seatCode);
+        setActionError("");
+        setActionMessage("");
+        try{
+            const response = await api.post(`/events/${eventId}/seats/${seatCode}/hold`);
+            setActionMessage(response.data.message || `Seat ${seatCode} Held`);
+            await fetchSeats(false);
+            setHeldSeat(seatCode);
+        }catch(err){
+            if (err.response && err.response.data && err.response.data.error) {
+                setActionError(err.response.data.error);
+            } else {
+                setActionError(err.message || "Could not hold seat");
+            }
+        }finally{
+            setBusySeat("");
+        }
+    }
+    
+    async function handleConfirmSeat() {
+        setBusySeat(heldSeat);
+        setActionError("");
+        setActionMessage("");
+        try{
+            const response = await api.post(`/events/${eventId}/seats/${heldSeat}/confirm`);
+            setActionMessage(response.data.message || `Seat ${heldSeat} Confirmed`);
+            setHeldSeat("");
+            await fetchSeats(false);
+        }catch(err){
+            if (err.response && err.response.data && err.response.data.error) {
+                setActionError(err.response.data.error);
+            } else {
+                setActionError(err.message || "Could not confirm seat");
+            }
+        }finally{
+            setBusySeat("");
+        }
+    }
+
+    async function handleReleaseHold() {
+        setBusySeat(heldSeat);
+        setActionError("");
+        setActionMessage("");
+        try{
+            const response = await api.delete(`/events/${eventId}/seats/${heldSeat}/hold`);
+            setActionMessage(response.data.message || `Hold on ${heldSeat} Released`);
+            setHeldSeat("");
+            await fetchSeats(false);
+        }catch(err){
+            if (err.response && err.response.data && err.response.data.error) {
+                setActionError(err.response.data.error);
+            } else {
+                setActionError(err.message || "Could not release hold on seat");
+            }
+        }finally{
+            setBusySeat("");
+        }
+    }
+
+
+
+
 
     let content;
     if(loading){
@@ -48,14 +131,18 @@ function EventSeatsPage() {
                         seatStyle = "bg-amber-500/20 border-amber-500 text-amber-300";
                     }
                     
+                    const isDisabled = (seat.status !== 'AVAILABLE' || eventStatus !== 'ACTIVE' || busySeat===seat.seat_code);
+
                     return (
-                        <div
+                        <button
                             key={seat.id}
+                            disabled = {isDisabled}
+                            onClick={()=>{handleHoldSeat(seat.seat_code)}}
                             className={`border rounded-lg p-3 text-center ${seatStyle}`}
                         >
                             <p className="font-bold">{seat.seat_code}</p>
                             <p className="text-xs">{seat.status}</p>
-                        </div>
+                        </button>
                     );
 
                 })}
@@ -70,6 +157,37 @@ function EventSeatsPage() {
         </span>
     );
     }
+
+    let feedbackBox = null;
+    if (actionError) {
+        feedbackBox = <p className="text-sm text-red-400">{actionError}</p>;
+    } else if (actionMessage) {
+        feedbackBox = <p className="text-sm text-emerald-400">{actionMessage}</p>;
+    }
+    let holdActionBox = null;
+    if (heldSeat) {
+        holdActionBox = (
+            <div className="flex items-center gap-3 p-3 rounded-lg bg-slate-900 border border-slate-700 max-w-md">
+                <span className="text-sm text-amber-300 font-medium">
+                    Holding {heldSeat}
+                </span>
+                <button
+                    onClick={handleConfirmSeat}
+                    disabled={busySeat === heldSeat}
+                    className="px-3 py-1.5 text-sm rounded bg-emerald-500 text-slate-950 font-medium hover:bg-emerald-400 disabled:opacity-50"
+                >
+                    Confirm Booking
+                </button>
+                <button
+                    onClick={handleReleaseHold}
+                    disabled={busySeat === heldSeat}
+                    className="px-3 py-1.5 text-sm rounded bg-slate-800 text-slate-200 border border-slate-600 hover:bg-slate-700 disabled:opacity-50"
+                >
+                    Release Hold
+                </button>
+            </div>
+        );
+    }
     return (
         <div className="space-y-4">
             <Link to='/' className="text-sm text-emerald-400 hover:underline"> Back to Events</Link>
@@ -79,6 +197,8 @@ function EventSeatsPage() {
                 </h1>
                 {statusBadge}
             </div>
+            {feedbackBox}
+            {holdActionBox}
             {content}
         </div>
     )

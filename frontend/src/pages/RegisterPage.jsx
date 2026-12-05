@@ -23,6 +23,9 @@ function RegisterPage() {
             });
 
             setMessage(`Account created for ${response.data.user.name}!. You can login.`);
+            setEmail('');
+            setPassword('');
+            setName('');
         }catch(err){
             if(err.response && err.response.data && err.response.data.error){
                 setError(err.response.data.error);
