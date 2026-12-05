@@ -3,10 +3,7 @@ import EventsPage from "./pages/EventsPage";
 import EventSeatsPage from "./pages/EventSeatsPage";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
-
-function BookingsPage() {
-    return <h2 className="text-xl font-semibold">My Bookings Page</h2>;
-}
+import MyBookingsPage from "./pages/MyBookingsPage";
 
 function OrganizerPage() {
     return <h2 className="text-xl font-semibold">Organizer / Admin Portal</h2>;
@@ -32,7 +29,7 @@ function App(){
                 <Routes>
                     <Route path="/" element={<EventsPage />} />
                     <Route path="/events/:eventId" element={<EventSeatsPage />} />
-                    <Route path="/bookings" element={<BookingsPage />} />
+                    <Route path="/bookings" element={<MyBookingsPage />} />
                     <Route path="/organizer" element={<OrganizerPage />} />
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/register" element={<RegisterPage />} />
