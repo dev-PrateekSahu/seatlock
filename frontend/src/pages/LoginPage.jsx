@@ -1,89 +1,184 @@
 import api from "../api/client";
 import { useState } from "react";
+import { Link } from "react-router";
+import {
+    Ticket,
+    Mail,
+    Lock,
+    Eye,
+    EyeOff,
+    LogIn,
+    Loader2,
+    AlertCircle,
+    CheckCircle2,
+} from "lucide-react";
 
-function LoginPage({onLogin}) {
-    const [email,setEmail] = useState('');
-    const [password,setPassword] = useState('');
-    const [loading,setLoading] = useState(false);
-    const [error,setError] = useState('');
-    const [message,setMessage] = useState('');
+function LoginPage({ onLogin }) {
+    const [email, setEmail] = useState("");
+    const [password, setPassword] = useState("");
+    const [showPassword, setShowPassword] = useState(false);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState("");
+    const [message, setMessage] = useState("");
 
-    async function handleSubmit(e){
+    async function handleSubmit(e) {
         e.preventDefault();
         setLoading(true);
-        setError('');
-        setMessage('');
+        setError("");
+        setMessage("");
 
-        try{
-            const response = await api.post('/auth/login',{
-                email:email,
-                password:password
+        try {
+            const response = await api.post("/auth/login", {
+                email: email,
+                password: password,
             });
 
-            localStorage.setItem("token",response.data.token);
-            localStorage.setItem('user',JSON.stringify(response.data.user));
-            if(onLogin){
+            localStorage.setItem("token", response.data.token);
+            localStorage.setItem("user", JSON.stringify(response.data.user));
+            if (onLogin) {
                 onLogin();
             }
             setMessage(`Welcome back, ${response.data.user.name}!`);
-            setEmail('');
-            setPassword('');
-        }catch(err){
-            if(err.response && err.response.data && err.response.data.error){
+            setEmail("");
+            setPassword("");
+        } catch (err) {
+            if (err.response && err.response.data && err.response.data.error) {
                 setError(err.response.data.error);
-            }else{
+            } else {
                 setError(err.message || "Login failed");
             }
-        }finally{
+        } finally {
             setLoading(false);
         }
     }
 
+    let passwordInputType = "password";
+    let passwordToggleIcon = <Eye className="w-4 h-4" />;
+    if (showPassword) {
+        passwordInputType = "text";
+        passwordToggleIcon = <EyeOff className="w-4 h-4" />;
+    }
+
     let errorBox = null;
-    if(error){
-        errorBox = <p className="text-sm text-red-400">{error}</p>
+    if (error) {
+        errorBox = (
+            <div className="rounded-xl bg-red-500/10 border border-red-500/30 px-3.5 py-2.5 flex items-center gap-2.5 text-sm text-red-300">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{error}</span>
+            </div>
+        );
     }
 
-    let messageBox =null;
-    if(message){
-        messageBox = <p className="text-sm text-emerald-400">{message}</p>;
+    let messageBox = null;
+    if (message) {
+        messageBox = (
+            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-3.5 py-2.5 flex items-center gap-2.5 text-sm text-emerald-300">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{message}</span>
+            </div>
+        );
     }
 
-    let buttonText = "Login";
-    if(loading){
-        buttonText = "Logging in...";
+    let buttonContent = (
+        <>
+            <LogIn className="w-4 h-4" />
+            <span>Sign In</span>
+        </>
+    );
+    if (loading) {
+        buttonContent = (
+            <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Signing in...</span>
+            </>
+        );
     }
 
     return (
-        <div className="max-w-sm space-y-4">
-            <h1 className="text-2xl font-bold text-slate-100">Login</h1>
-
-            <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="space-y-1">
-                    <label className="block text-sm text-slate-300">Email</label>
-                    <input type="email" value = {email} onChange={(e)=>{
-                        setEmail(e.target.value)
-                    }} required className="w-full px-3 py-2 rounded bg-slate-900 border border-slate-700 text-slate-100" />
+        <div className="min-h-[70vh] flex items-center justify-center py-6">
+            <div className="w-full max-w-md rounded-2xl bg-slate-900/70 border border-slate-800/80 p-6 sm:p-8 shadow-xl space-y-6">
+                <div className="text-center space-y-2">
+                    <div className="w-12 h-12 mx-auto rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                        <Ticket className="w-6 h-6" />
+                    </div>
+                    <h1 className="text-2xl font-bold tracking-tight text-slate-100">
+                        Welcome back
+                    </h1>
+                    <p className="text-sm text-slate-400">
+                        Sign in to lock seats and manage your bookings.
+                    </p>
                 </div>
 
-                <div className="space-y-1">
-                    <label className="block text-sm text-slate-300">Password</label>
-                    <input type="password" value = {password} onChange={(e)=>{
-                        setPassword(e.target.value)
-                    }} required className="w-full px-3 py-2 rounded bg-slate-900 border border-slate-700 text-slate-100" />
-                </div>
+                <form onSubmit={handleSubmit} className="space-y-4">
+                    <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-slate-300">
+                            Email
+                        </label>
+                        <div className="relative">
+                            <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                                type="email"
+                                value={email}
+                                onChange={(e) => {
+                                    setEmail(e.target.value);
+                                }}
+                                placeholder="you@example.com"
+                                required
+                                className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500/50 transition"
+                            />
+                        </div>
+                    </div>
 
-                {errorBox}
-                {messageBox}
-                
-                <button type="submit" disabled={loading} className="w-full py-2 rounded bg-emerald-500 text-slate-950 font-medium hover:bg-emerald-400 disabled:opacity-50">
-                    {buttonText}
-                </button>
+                    <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-slate-300">
+                            Password
+                        </label>
+                        <div className="relative">
+                            <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                                type={passwordInputType}
+                                value={password}
+                                onChange={(e) => {
+                                    setPassword(e.target.value);
+                                }}
+                                placeholder="Enter your password"
+                                required
+                                className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500/50 transition"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowPassword(!showPassword);
+                                }}
+                                aria-label="Toggle password visibility"
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 cursor-pointer"
+                            >
+                                {passwordToggleIcon}
+                            </button>
+                        </div>
+                    </div>
 
-            </form>
+                    {errorBox}
+                    {messageBox}
+
+                    <button
+                        type="submit"
+                        disabled={loading}
+                        className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-emerald-500 text-slate-950 text-sm font-semibold hover:bg-emerald-400 disabled:opacity-50 transition cursor-pointer"
+                    >
+                        {buttonContent}
+                    </button>
+                </form>
+
+                <p className="text-center text-sm text-slate-400 pt-2 border-t border-slate-800/80">
+                    New to SeatLock?{" "}
+                    <Link to="/register" className="text-emerald-400 font-medium hover:text-emerald-300">
+                        Create an account
+                    </Link>
+                </p>
+            </div>
         </div>
-    )
-
-    }
+    );
+}
 
 export default LoginPage;
