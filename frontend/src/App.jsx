@@ -22,6 +22,7 @@ import OrganizerPage from "./pages/OrganizerPage";
 import BecomeOrganizerPage from "./pages/BecomeOrganizerPage";
 import AdminPage from "./pages/AdminPage";
 import ProtectedRoute from "./components/ProtectedRoute";
+import ServerWakeBanner from "./components/ServerWakeBanner";
 
 function NotFoundPage() {
     return (
@@ -301,6 +302,8 @@ function App() {
                     <Route path="*" element={<NotFoundPage />} />
                 </Routes>
             </main>
+
+            <ServerWakeBanner />
         </div>
     );
 }
